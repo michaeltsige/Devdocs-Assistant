@@ -5,108 +5,85 @@ It allows developers to query their own documentation or project notes using loc
 
 ## Overview
 
-DevDocs Assistant provides an API that retrieves relevant document context and generates concise answers using an Ollama model.  
+DevDocs Assistant provides an API that retrieves relevant document context and generates concise answers using an Ollama model (`tinyllama`) and local embeddings (`nomic-embed-text`).  
 It is designed to run locally, fully offline once your vector database is built, and can work with any Ollama model that supports chat and embedding.
 
 ## Features
 
-- **Retrieval-Augmented Generation (RAG):** Combines document retrieval with language model reasoning.  
-- **Local Embeddings:** Uses Ollama’s `nomic-embed-text` model for vector creation.  
+- **Retrieval-Augmented Generation (RAG):** Combines semantic document retrieval with language model reasoning.  
+- **Local Embeddings:** Uses Ollama’s `nomic-embed-text` model for vector indexing.  
 - **Modular Model Selection:** Defaults to **TinyLlama** but supports any installed Ollama model.  
-- **FastAPI Backend:** Clean and easy API for integration with frontends or other apps.  
+- **FastAPI Backend:** Clean REST API with automatic interactive Swagger documentation (`/docs`).  
 - **Persistent Vector Store:** Uses ChromaDB to store and retrieve embedded document chunks.  
 
-## Installation and Setup
+## Quickstart
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/michaeltsige/Devdocs-Assistant.git
-   cd Devdocs-Assistant
+### 1. Install Dependencies
+```bash
+git clone https://github.com/michaeltsige/Devdocs-Assistant.git
+cd Devdocs-Assistant
+pip install -r requirements.txt
+```
 
-2. **Create and Activate a virtual environment**
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
+### 2. Start Ollama & Pull Models
+```bash
+# Start Ollama service
+ollama serve &
 
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
+# Pull lightweight embedding and chat models
+ollama pull nomic-embed-text
+ollama pull tinyllama
+```
 
-4. **Ensure Ollama is running**
+### 3. Run the API Server
+```bash
+python3 -m uvicorn app:app --host 0.0.0.0 --port 8000
+```
+The server will start at `http://localhost:8000`. Open `http://localhost:8000/docs` in your browser to access the interactive Swagger documentation.
 
-    Install Ollama from ollama.com and pull your desired models(here tinyllama is pulled):
-    
-   ```bash
-   ollama pull tinyllama
-   ollama pull nomic-embed-text
+---
 
-5. **Build or update the vector store**
+## API Usage & Examples
 
-   Run the script to preprocess and embed your docs (build_index.py), before starting the API
+### Ask a RAG Question (`POST /ask`)
+Query your documentation using semantic vector search across ChromaDB:
 
-   ```bash
-   python build_index.py
-   ```
-   This creates the vectorstore/ directory used for retrieval.
+```bash
+curl -X POST http://localhost:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "How do I configure API routing in Express?"}'
+```
 
-6. **Run the API server**
+#### Example Response
+```json
+{
+  "answer": "To configure routing in Express, use express.Router() to create modular route handlers. Define HTTP methods (router.get, router.post) and mount the router on your app using app.use('/api', router).",
+  "processing_time": 0.384,
+  "source": "docs/express/routing.md (chunk_id: 14)"
+}
+```
 
-   ```bash
-   python -m uvicorn app:app --reload --host 0.0.0.0 --port 8000
-   ```
+---
 
-# Overview
+### Direct Question Answering (`POST /simple_ask`)
+Bypass retrieval for general knowledge or fast answers:
 
-Send a POST request to `/ask` with your question
+```bash
+curl -X POST http://localhost:8000/simple_ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is Retrieval-Augmented Generation?"}'
+```
 
-   ```bash
-   curl -X POST "http://localhost:8000/ask" \
-     -H "Content-Type: application/json" \
-     -d '{"question": "What is FastAPI?"}'
-   ```
+#### Example Response
+```json
+{
+  "answer": "Retrieval-Augmented Generation (RAG) is an architecture that enhances a language model's responses by retrieving relevant data from an external knowledge base before generation.",
+  "processing_time": 0.192,
+  "source": "direct_llm"
+}
+```
 
-Response:
-
-   ```bash
-   { "answer": " FastAPI is a high-performance web framework for building APIs with Python."
-   }
-   ```
-
-You can verify the app is running by visiting the base URL:
-
-   ```bash
-   GET http://localhost:8000/
-   ```
-Returns:
-
-   ```bash
-   { "message": "DevDocs Assistant is running successfully!" }
-   ```
-
-## Architecture
-
-- **Embeddings:** Generated using `OllamaEmbeddings(model="nomic-embed-text")`.  
-- **Vector Database:** Managed by **ChromaDB**, persisting embeddings to `vectorstore/`.  
-- **Retriever:** Fetches top-k relevant document chunks (`k=5` by default).  
-- **Prompt Template:** Combines question and context for clarity.  
-- **Language Model:** Uses `ChatOllama` with TinyLlama (or any chosen Ollama model).  
-- **API:** Built with FastAPI for simplicity and scalability.
-
-## Configuration
-
-You can modify these parameters in `app.py` or your build script:
-- `model="tinyllama"` → change to any Ollama chat model (e.g., `llama3`, `mistral`, `phi3`, etc.)
-- `collection_name="devdocs"` → rename for separate projects
-- `search_kwargs={"k": 5}` → adjust the number of retrieved documents
-- `temperature=0.3` → tune model response consistency
-
-## Deployment
-
-- **Local:** Run with `uvicorn` as shown above.  
-- **Cloud or containerized:** Mount the `vectorstore/` and ensure Ollama is running.  
-- **Frontend integration:** The `/ask` endpoint can easily power a Streamlit, React, or mobile frontend.
-
-## Contributing
-
-Contributions are welcome!  
-You can help by improving retrieval logic, adding caching, supporting more model configurations, or refining prompt templates.
+## Architecture & Customization
+- **Vector Store:** ChromaDB (`./vectorstore`)
+- **Embeddings:** `nomic-embed-text`
+- **LLM:** `tinyllama` (configurable in `app.py`)
